@@ -33,15 +33,26 @@ jobs:
           python3 <<'PY'
           import os, sys, requests
           u = os.environ['PDF_URL']
-          r = requests.get(u, stream=True, timeout=600, allow_redirects=True)
-          n = 0
-          with open('input.pdf', 'wb') as f:
-              for c in r.iter_content(1 << 20):
-                  f.write(c); n += len(c)
-          head = open('input.pdf', 'rb').read(4)
-          print('下载 HTTP=%d 字节=%d 首4字节魔数=%r' % (r.status_code, n, head))
-          if r.status_code != 200 or head != b'%PDF':
-              sys.exit('下载失败或非PDF内容')
+          import time
+          ok = False
+          for attempt in range(5):
+              try:
+                  r = requests.get(u, stream=True, timeout=600, allow_redirects=True)
+                  n = 0
+                  with open('input.pdf', 'wb') as f:
+                      for c in r.iter_content(1 << 20):
+                          f.write(c); n += len(c)
+                  head = open('input.pdf', 'rb').read(4)
+                  print('下载 HTTP=%d 字节=%d 首4字节魔数=%r 尝试=%d' % (r.status_code, n, head, attempt+1))
+                  if r.status_code == 200 and head == b'%PDF':
+                      ok = True
+                      break
+                  print('下载异常 HTTP=%d 魔数=%r 尝试=%d，重试' % (r.status_code, head, attempt+1))
+              except Exception as e:
+                  print('下载异常 %s 尝试=%d，重试' % (e, attempt+1))
+              time.sleep(3 + 2*attempt)
+          if not ok:
+              sys.exit('下载失败(5次尝试)')
           PY
 
       - name: 转换 PDF→WebP
